@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Split an environment root.hcl into an infra stub + root.hcl.json (inputs/locals).
 
+The stub keeps remote_state / terraform config and re-exports JSON `inputs` so
+child `include { path = find_in_parent_folders("root.hcl") }` still merges
+root-level variables (e.g. global_tags) the way the pre-split file did.
+
 Usage:
   python convert_root_hcl.py --repo /path/to/infra-terraform-environments --env qa-prod
   python convert_root_hcl.py --repo /path/to/infra-terraform-environments --env qa1 --force
@@ -21,8 +25,20 @@ from common import resolve_env_root
 
 META_KEYS = {"__inline_comments__", "__is_block__"}
 
-# Top-level blocks that stay in the HCL stub (data moves to JSON).
+# Original payload in unmigrated root.hcl (data moves to JSON).
 DATA_BLOCK_RE = re.compile(r"(?m)^(inputs\s*=\s*\{|locals\s*\{)")
+LEGACY_INPUTS_MAP_RE = re.compile(r"(?m)^inputs\s*=\s*\{")
+
+# Appended to every infra stub so include-merge still delivers JSON inputs.
+INPUTS_REEXPORT_BLOCK = """
+# Child units include this file. Re-export JSON inputs so they merge into each
+# unit the same way they did when the inputs block lived in this file.
+locals {
+  root_vars = read_terragrunt_config(find_in_parent_folders("root.hcl.json"))
+}
+
+inputs = local.root_vars.inputs
+"""
 
 
 def clean(val: Any) -> Any:
@@ -77,12 +93,28 @@ def has_data_blocks(content: str) -> bool:
     return DATA_BLOCK_RE.search(content) is not None
 
 
+def has_legacy_inputs_map(content: str) -> bool:
+    """True when root.hcl still has the original `inputs = { ... }` payload."""
+    return LEGACY_INPUTS_MAP_RE.search(content) is not None
+
+
+def has_inputs_reexport(content: str) -> bool:
+    return "inputs = local.root_vars.inputs" in content
+
+
+def append_inputs_reexport(stub: str) -> str:
+    """Ensure the stub re-exports inputs from root.hcl.json. Idempotent."""
+    body = stub.rstrip() + "\n"
+    if has_inputs_reexport(body):
+        return body
+    return body + INPUTS_REEXPORT_BLOCK
+
+
 def extract_stub(content: str) -> str:
-    """Keep only infra content that appears before inputs/locals."""
+    """Keep infra content before inputs/locals, then re-export JSON inputs."""
     match = DATA_BLOCK_RE.search(content)
-    if not match:
-        return content.rstrip() + "\n"
-    return content[: match.start()].rstrip() + "\n"
+    stub = content if not match else content[: match.start()]
+    return append_inputs_reexport(stub)
 
 
 def build_json_payload(content: str) -> dict[str, Any]:
@@ -107,11 +139,18 @@ def convert(env_dir: Path, *, force: bool = False) -> None:
         raise FileNotFoundError(f"Missing {root_hcl}")
 
     current = root_hcl.read_text(encoding="utf-8")
-    already_split = (not has_data_blocks(current)) and root_json.is_file()
+    already_split = (not has_legacy_inputs_map(current)) and root_json.is_file()
 
     if already_split and not force:
+        if not has_inputs_reexport(current):
+            root_hcl.write_text(append_inputs_reexport(current), encoding="utf-8")
+            print(
+                f"Upgraded infra stub {root_hcl} to re-export inputs from "
+                f"{root_json.name} (JSON left unchanged)."
+            )
+            return
         print(
-            f"Already migrated: {root_hcl} has no inputs/locals and {root_json.name} exists.\n"
+            f"Already migrated: {root_hcl} re-exports {root_json.name}.\n"
             f"Re-run with --force to regenerate from {backup.name}."
         )
         return
@@ -155,8 +194,8 @@ def convert(env_dir: Path, *, force: bool = False) -> None:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Split root.hcl into an infra stub (HCL) and root.hcl.json "
-            "(inputs + locals)."
+            "Split root.hcl into an infra stub (HCL, including an inputs "
+            "re-export) and root.hcl.json (inputs + locals)."
         )
     )
     parser.add_argument(

@@ -2,12 +2,14 @@
 
 Scripts that split a Terragrunt environment `root.hcl` into:
 
-1. **Infra stub** (`root.hcl`) — `terraform_version_constraint`, `remote_state`, `download_dir`, `terraform.extra_arguments`
+1. **Infra stub** (`root.hcl`) — `terraform_version_constraint`, `remote_state`, `download_dir`, `terraform.extra_arguments`, plus an `inputs` re-export from JSON
 2. **Env vars JSON** (`root.hcl.json`) — top-level `inputs` + `locals`
 
 `mockoutput.hcl` is **not** converted to JSON. Its `read_terragrunt_config("root.hcl")` call is updated to `root.hcl.json`.
 
-`include { path = find_in_parent_folders("root.hcl") }` is **left unchanged** — Terragrunt cannot `include` a `.hcl.json` file.
+`include { path = find_in_parent_folders("root.hcl") }` is **left unchanged** — Terragrunt cannot `include` a `.hcl.json` file. The stub re-exports `inputs = local.root_vars.inputs` so that include still merges root-level variables (`global_tags`, `region`, …) into every child unit.
+
+If an env is already split but the stub has no re-export, re-running `convert_root_hcl.py` (without `--force`) only appends the re-export and does not rewrite `root.hcl.json`.
 
 ## Setup
 
@@ -107,3 +109,5 @@ export AWS_PROFILE=<profile-for-env>
 export AWS_REGION=<region-for-env>
 python3 check_terragrunt_plans.py --repo "$REPO" --env <env-name> --dry-run
 python3 check_terragrunt_plans.py --repo "$REPO" --env <env-name> --parallelism 4 --report-file ./logs/<env-name>/plan-report.txt --log-dir ./logs/<env-name>/plan
+
+python3 check_terragrunt_plans.py --repo "$REPO" --env qa1 --parallelism 4 --report-file ./logs/qa1/plan-report.txt --log-dir ./logs/qa1/plan
