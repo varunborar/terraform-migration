@@ -1,0 +1,7 @@
+infra-terraform-environments/
+infra-terraform-environments-celigo/
+.venv/
+venv/
+logs/
+__pycache__/
+.DS_Store
