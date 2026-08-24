@@ -110,4 +110,4 @@ export AWS_REGION=<region-for-env>
 python3 check_terragrunt_plans.py --repo "$REPO" --env <env-name> --dry-run
 python3 check_terragrunt_plans.py --repo "$REPO" --env <env-name> --parallelism 4 --report-file ./logs/<env-name>/plan-report.txt --log-dir ./logs/<env-name>/plan
 
-python3 check_terragrunt_plans.py --repo "$REPO" --env qa1 --parallelism 4 --report-file ./logs/qa1/plan-report.txt --log-dir ./logs/qa1/plan
+python3 check_terragrunt_plans.py --repo infra-terraform-environments --env platform5 --parallelism 4 --report-file ./logs/pf5/plan-report.txt --log-dir ./logs/pf5/plan
