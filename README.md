@@ -111,3 +111,5 @@ python3 check_terragrunt_plans.py --repo "$REPO" --env <env-name> --dry-run
 python3 check_terragrunt_plans.py --repo "$REPO" --env <env-name> --parallelism 4 --report-file ./logs/<env-name>/plan-report.txt --log-dir ./logs/<env-name>/plan
 
 python3 check_terragrunt_plans.py --repo infra-terraform-environments --env platform5 --parallelism 4 --report-file ./logs/pf5/plan-report.txt --log-dir ./logs/pf5/plan
+
+aws eks update-kubeconfig --name platform5-dev-aws-eks-ap-south-1 --region ap-south-1 --role-arn arn:aws:iam::380555188672:role/platform5-dev_k8s-devops-assumerole_eks_full_access
